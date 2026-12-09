@@ -164,6 +164,14 @@ class ErrorMessage(BaseModel):
     detail: str
 
 
+class PresenceMessage(BaseModel):
+    """Server broadcast of currently connected and waiting peer counts."""
+
+    type: Literal['presence'] = 'presence'
+    online_count: int
+    waiting_count: int
+
+
 ServerMessage = (
     SearchingMessage
     | MatchedMessage
@@ -173,4 +181,5 @@ ServerMessage = (
     | RelayedChatMessage
     | PeerLeftMessage
     | ErrorMessage
+    | PresenceMessage
 )

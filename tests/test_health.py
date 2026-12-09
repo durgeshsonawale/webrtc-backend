@@ -23,3 +23,10 @@ def test_health_check_allows_angular_dev_cors() -> None:
 
     assert response.status_code == 200
     assert response.headers.get('access-control-allow-origin') == 'http://localhost:4200'
+
+
+def test_stats_returns_live_online_and_waiting_counts() -> None:
+    response = client.get('/api/stats')
+
+    assert response.status_code == 200
+    assert response.json() == {'online_count': 0, 'waiting_count': 0}

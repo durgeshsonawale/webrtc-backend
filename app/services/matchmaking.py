@@ -7,6 +7,7 @@ from app.models.signaling import (
     ErrorMessage,
     MatchedMessage,
     PeerLeftMessage,
+    PresenceMessage,
     SearchingMessage,
     ServerMessage,
 )
@@ -47,12 +48,20 @@ class MatchmakingManager:
     def waiting_count(self) -> int:
         return len(self._waiting_queue)
 
+    async def get_stats(self) -> tuple[int, int]:
+        """Return (online_count, waiting_count) snapshot."""
+        async with self._lock:
+            return len(self._peers), len(self._waiting_queue)
+
     async def register(self, socket: SignalingSocket) -> PeerSession:
-        """Register a newly accepted WebSocket client and return its session."""
+        """Register a newly accepted WebSocket client and broadcast updated presence."""
         peer_id = uuid4().hex
         session = PeerSession(peer_id=peer_id, socket=socket)
+        notifications: list[tuple[SignalingSocket, ServerMessage]] = []
         async with self._lock:
             self._peers[peer_id] = session
+            self._append_presence_broadcast_locked(notifications)
+        await self._dispatch(notifications)
         return session
 
     async def join_queue(self, peer_id: str, interests: list[str] | None = None) -> None:
@@ -84,6 +93,8 @@ class MatchmakingManager:
                     notifications=notifications,
                 )
 
+            self._append_presence_broadcast_locked(notifications)
+
         await self._dispatch(notifications)
 
     async def next_peer(self, peer_id: str) -> None:
@@ -100,6 +111,7 @@ class MatchmakingManager:
                 return
             self._remove_from_queue_locked(peer)
             self._detach_partner_locked(peer, reason='disconnected', notifications=notifications)
+            self._append_presence_broadcast_locked(notifications)
 
         await self._dispatch(notifications)
 
@@ -113,6 +125,7 @@ class MatchmakingManager:
                 return
             self._remove_from_queue_locked(peer)
             self._detach_partner_locked(peer, reason='disconnected', notifications=notifications)
+            self._append_presence_broadcast_locked(notifications)
 
         await self._dispatch(notifications)
 
@@ -237,6 +250,16 @@ class MatchmakingManager:
         peer.in_queue = False
         if peer.peer_id in self._waiting_queue:
             self._waiting_queue.remove(peer.peer_id)
+
+    def _append_presence_broadcast_locked(
+        self, notifications: list[tuple[SignalingSocket, ServerMessage]]
+    ) -> None:
+        presence = PresenceMessage(
+            online_count=len(self._peers),
+            waiting_count=len(self._waiting_queue),
+        )
+        for active_peer in self._peers.values():
+            notifications.append((active_peer.socket, presence))
 
     async def _dispatch(self, notifications: list[tuple[SignalingSocket, ServerMessage]]) -> None:
         for socket, message in notifications:
