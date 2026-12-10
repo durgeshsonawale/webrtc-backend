@@ -2,10 +2,13 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.health import router as health_router
+from app.api.rooms import rest_router as rooms_rest_router
+from app.api.rooms import ws_router as rooms_ws_router
 from app.api.rtc import router as rtc_router
 from app.api.ws import router as ws_router
 from app.core.config import get_settings
 from app.services.matchmaking import MatchmakingManager
+from app.services.rooms import RoomManager
 
 
 def create_app() -> FastAPI:
@@ -17,6 +20,7 @@ def create_app() -> FastAPI:
         version=settings.app_version,
     )
     application.state.matchmaking = MatchmakingManager()
+    application.state.rooms = RoomManager()
 
     application.add_middleware(
         CORSMiddleware,
@@ -28,7 +32,9 @@ def create_app() -> FastAPI:
 
     application.include_router(health_router, prefix=settings.api_prefix)
     application.include_router(rtc_router, prefix=settings.api_prefix)
+    application.include_router(rooms_rest_router, prefix=settings.api_prefix)
     application.include_router(ws_router)
+    application.include_router(rooms_ws_router)
     return application
 
 
