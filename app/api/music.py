@@ -1,6 +1,11 @@
 from fastapi import APIRouter, Depends, Query, Request
 
-from app.models.music import MusicMoodListResponse, MusicTracksResponse
+from app.models.music import (
+    ListenerCountResponse,
+    ListenerHeartbeatRequest,
+    MusicMoodListResponse,
+    MusicTracksResponse,
+)
 from app.services.music import MusicService
 
 router = APIRouter(prefix='/music', tags=['music'])
@@ -32,3 +37,21 @@ async def search_music_tracks(
 ) -> MusicTracksResponse:
     """Search YouTube Music tracks via ytmusicapi filtered by mood, genre, and query."""
     return await service.get_tracks(mood=mood, genre=genre, query=q, limit=limit)
+
+
+@router.get('/listeners', response_model=ListenerCountResponse)
+async def get_active_listeners(
+    service: MusicService = Depends(get_music_service),
+) -> ListenerCountResponse:
+    """Return current count of active After Hours listeners."""
+    return ListenerCountResponse(active_listeners=service.get_active_listener_count())
+
+
+@router.post('/listeners/ping', response_model=ListenerCountResponse)
+async def ping_active_listener(
+    payload: ListenerHeartbeatRequest,
+    service: MusicService = Depends(get_music_service),
+) -> ListenerCountResponse:
+    """Register or remove an After Hours listener heartbeat and return active count."""
+    count = service.touch_listener(payload.client_id, active=payload.active)
+    return ListenerCountResponse(active_listeners=count)

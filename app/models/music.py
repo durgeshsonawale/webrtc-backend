@@ -45,3 +45,16 @@ class MusicTracksResponse(BaseModel):
     query: str
     source: Literal['ytmusicapi', 'fallback']
     tracks: list[MusicTrack]
+
+
+class ListenerHeartbeatRequest(BaseModel):
+    """Presence ping sent by an After Hours listener session."""
+
+    client_id: str = Field(min_length=4, max_length=64)
+    active: bool = True
+
+
+class ListenerCountResponse(BaseModel):
+    """Current count of active After Hours listeners."""
+
+    active_listeners: int = Field(ge=0)

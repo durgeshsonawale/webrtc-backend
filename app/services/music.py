@@ -170,16 +170,41 @@ class MusicService:
         self,
         yt_client: YTMusicClientProtocol | None = None,
         cache_ttl_seconds: int = 300,
+        listener_ttl_seconds: int = 45,
     ) -> None:
         self._yt_client = yt_client
         self._cache_ttl = cache_ttl_seconds
+        self._listener_ttl = listener_ttl_seconds
         self._cache: dict[tuple[str, str, str, int], tuple[float, MusicTracksResponse]] = {}
+        self._listeners: dict[str, float] = {}
 
     def get_moods(self) -> list[MoodPreset]:
         return MOOD_PRESETS
 
     def get_genres(self) -> list[str]:
         return GENRE_OPTIONS
+
+    def _prune_expired_listeners(self, now: float) -> None:
+        expired = [
+            cid for cid, seen_at in self._listeners.items() if now - seen_at >= self._listener_ttl
+        ]
+        for cid in expired:
+            del self._listeners[cid]
+
+    def touch_listener(self, client_id: str, active: bool = True) -> int:
+        """Update listener heartbeat or remove on leave, returning active listener count."""
+        now = time.monotonic()
+        self._prune_expired_listeners(now)
+        if active:
+            self._listeners[client_id] = now
+        else:
+            self._listeners.pop(client_id, None)
+        return len(self._listeners)
+
+    def get_active_listener_count(self) -> int:
+        """Return count of non-expired After Hours listeners."""
+        self._prune_expired_listeners(time.monotonic())
+        return len(self._listeners)
 
     async def get_tracks(
         self,

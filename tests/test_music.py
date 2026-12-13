@@ -72,3 +72,26 @@ def test_tracks_endpoint_falls_back_when_ytmusic_fails() -> None:
     data = res.json()
     assert data['source'] == 'fallback'
     assert len(data['tracks']) >= 1
+
+
+def test_active_listener_heartbeat_and_leave() -> None:
+    app = create_app()
+    client = TestClient(app)
+
+    initial = client.get('/api/music/listeners')
+    assert initial.status_code == 200
+    assert initial.json() == {'active_listeners': 0}
+
+    p1 = client.post('/api/music/listeners/ping', json={'client_id': 'user-tab-1', 'active': True})
+    assert p1.status_code == 200
+    assert p1.json() == {'active_listeners': 1}
+
+    # Duplicate heartbeat from same listener keeps count at 1
+    p1_dup = client.post('/api/music/listeners/ping', json={'client_id': 'user-tab-1', 'active': True})
+    assert p1_dup.json() == {'active_listeners': 1}
+
+    p2 = client.post('/api/music/listeners/ping', json={'client_id': 'user-tab-2', 'active': True})
+    assert p2.json() == {'active_listeners': 2}
+
+    leave = client.post('/api/music/listeners/ping', json={'client_id': 'user-tab-1', 'active': False})
+    assert leave.json() == {'active_listeners': 1}
